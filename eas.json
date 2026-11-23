@@ -1,0 +1,15 @@
+{
+  "cli": { "version": ">= 16.0.0" },
+  "build": {
+    "release": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://jejakbandung.stei.site/api" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://jejakbandung.stei.site/api" }
+    }
+  }
+}

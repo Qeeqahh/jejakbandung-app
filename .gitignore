@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+web-build/
+.env
+*.apk
+*.aab
+coverage/
+npm-debug.*
+
+*.zip
+.claude/

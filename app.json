@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "JejakBandung",
+    "slug": "jejakbandung",
+    "scheme": "jejakbandung",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": false, "bundleIdentifier": "id.stei.jejakbandung" },
+    "android": {
+      "package": "id.stei.jejakbandung",
+      "adaptiveIcon": {
+        "backgroundColor": "#B5472C",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+    },
+    "web": { "favicon": "./assets/favicon.png" },
+    "plugins": [
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "backgroundColor": "#B5472C", "imageWidth": 200 }],
+      ["expo-location", { "locationWhenInUsePermission": "JejakBandung memakai lokasimu untuk check-in di tempat wisata." }],
+      "expo-secure-store"
+    ]
+  }
+}
