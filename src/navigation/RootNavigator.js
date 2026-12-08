@@ -11,6 +11,7 @@ import RegisterScreen from '../screens/RegisterScreen';
 import HomeScreen from '../screens/HomeScreen';
 import SearchScreen from '../screens/SearchScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import PlanScreen from '../screens/PlanScreen';
 import PlaceDetailScreen from '../screens/PlaceDetailScreen';
 import WriteReviewScreen from '../screens/WriteReviewScreen';
 import { colors } from '../theme';
@@ -30,6 +31,7 @@ const theme = {
 const ICONS = {
   Beranda: ['compass-outline', 'compass'],
   Cari: ['search-outline', 'search'],
+  Rencana: ['map-outline', 'map'],
   Profil: ['person-outline', 'person'],
 };
 
@@ -52,6 +54,7 @@ function Tabs() {
     >
       <Tab.Screen name="Beranda" component={HomeScreen} />
       <Tab.Screen name="Cari" component={SearchScreen} />
+      <Tab.Screen name="Rencana" component={PlanScreen} />
       <Tab.Screen name="Profil" component={ProfileScreen} />
     </Tab.Navigator>
   );

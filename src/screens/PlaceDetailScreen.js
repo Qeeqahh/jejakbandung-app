@@ -10,6 +10,7 @@ import T from '../components/T';
 import { PlacePhoto } from '../components/PlaceCard';
 import { IconButton, SectionTitle } from '../components/Layout';
 import { CachedBanner, ErrorView, InlineAlert, LoadingView } from '../components/StateViews';
+import { LearningSpotsSection, TransitSection } from '../components/PartnerSections';
 import ApiService from '../services/ApiService';
 import { colors, gutter } from '../theme';
 import { formatBiaya, formatDurasi, mapsUrl } from '../utils/format';
@@ -170,6 +171,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
             <T variant="subhead" style={{ fontSize: 15, color: colors.brand }}>Buka di Google Maps</T>
             <Ionicons name="open-outline" size={15} color={colors.brand} style={{ marginLeft: 6 }} />
           </Pressable>
+          <TransitSection place={place} />
 
           <SectionTitle style={{ marginTop: 32 }}>Ramah untuk</SectionTitle>
           <View style={styles.checks}>
@@ -181,6 +183,8 @@ export default function PlaceDetailScreen({ route, navigation }) {
             ) : null}
             <Check label="Turis asing" value={place.ramah_turis} />
           </View>
+
+          <LearningSpotsSection place={place} />
 
           <SectionTitle
             style={{ marginTop: 32, marginBottom: 0 }}
