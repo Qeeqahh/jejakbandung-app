@@ -11,7 +11,7 @@
     "android": {
       "package": "id.stei.jejakbandung",
       "adaptiveIcon": {
-        "backgroundColor": "#B5472C",
+        "backgroundColor": "#1F4A38",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -20,7 +20,7 @@
     },
     "web": { "favicon": "./assets/favicon.png" },
     "plugins": [
-      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "backgroundColor": "#B5472C", "imageWidth": 200 }],
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "backgroundColor": "#F5F2EC", "imageWidth": 200 }],
       ["expo-location", { "locationWhenInUsePermission": "JejakBandung memakai lokasimu untuk check-in di tempat wisata." }],
       "expo-secure-store"
     ]

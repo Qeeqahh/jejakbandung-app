@@ -99,3 +99,14 @@ Tanpa dependensi font baru. Judul memakai serif sistem (Georgia di iOS dan web, 
 | Detail: garis rambut di fakta, Maps, dan tiap baris centang, plus "Ya/Tidak" yang mengulang ✓/✗ | Maps jadi tautan aksi, daftar centang tanpa garis, teks ganda dihapus (tetap ada label aksesibilitas) |
 | Login: separuh bawah kosong | Merek di atas, form di zona jempol |
 | State kosong dan galat: ikon dalam lingkaran bergaris (pola template) | Ikon garis polos |
+
+## Branding aplikasi (ikon dan splash screen)
+
+Ikon dan splash screen disamakan dengan tema baru; sebelumnya masih memakai terakota `#B5472C` dari UI lama.
+
+| Aset | Warna | Berkas |
+|---|---|---|
+| Ikon aplikasi dan adaptive icon Android | pin krem `#F5F2EC` di atas hijau `#1F4A38` | `assets/icon.png`, `assets/android-icon-*.png` |
+| Splash screen | pin hijau `#1F4A38` di atas krem `#F5F2EC` | `assets/splash-icon.png`, `app.json` |
+
+Latar splash sama dengan `colors.paper`, jadi peralihan dari splash ke layar pertama tidak berkedip. Splash ditahan sampai sesi login selesai dipulihkan (`App.js`, `RootNavigator.js`) dan hanya tampil di build APK, tidak di Expo Go.
