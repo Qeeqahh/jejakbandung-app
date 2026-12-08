@@ -37,6 +37,8 @@ URL API dibaca dari `EXPO_PUBLIC_API_URL` (lihat `.env.example`); bawaan `https:
 | TransitKu (kelompok lain) | `GET /stops/nearby`, `GET /stops/{id}/arrivals`, `GET /corridors` | Detail Tempat (halte dalam 800 m, perkiraan tiba, kepadatan, tarif), Rencana (halte terdekat tiap tempat) |
 | OSRM (API publik) | `GET /table/v1/driving/...` | Rencana (matriks waktu tempuh); bila gagal memakai perkiraan jarak garis lurus |
 
+Kategori tempat (`src/utils/labels.js`) mengikuti backend: sejarah, alam & taman kota, seni & budaya, hiburan, kuliner & kafe untuk aktivitas; makanan dan fesyen untuk oleh-oleh. Satu tempat = satu kategori, yaitu alasan utama orang datang. Kerajinan disembunyikan dari filter sampai ada tempatnya di katalog.
+
 Itinerary disusun `src/utils/itinerary.js` (algoritma greedy, tanpa AI): hanya dari katalog JejakBandung, nilai tempat = skor ulasan + kecocokan minat + bonus hidden gem − waktu tempuh, dibatasi budget dan 8 jam per hari (mulai 09.00), hari terakhir ditutup oleh-oleh.
 
 Key mitra diisi di `.env` lokal (`EXPO_PUBLIC_LOKACERITA_KEY`, `EXPO_PUBLIC_TRANSITKU_KEY`) dan untuk APK lewat variabel EAS, tidak pernah di-commit.
@@ -72,7 +74,7 @@ Ganti nama berkas hasil unduhan menjadi `Aplikasi_Release.apk`. Ikon dan splash 
 ## Pengujian
 
 ```bash
-npm test          # 76 uji Jest
+npm test          # 79 uji Jest
 npx expo export --platform android   # memastikan bundle terkompilasi
 ```
 
@@ -85,6 +87,7 @@ npx expo export --platform android   # memastikan bundle terkompilasi
 | `screens.test.js` | Login (validasi, sukses, gagal, server mati), Tulis Ulasan, PlaceCard, state view |
 | `itinerary.test.js` | jarak dan batas Bandung, itinerary: tanpa duplikat, batas 8 jam, budget, minat, jarak, oleh-oleh, deterministik, tautan rute |
 | `PartnerService.test.js` | LokaCerita, TransitKu, OSRM: header key, data langsung, cache, data contoh, 401, 404, 429, timeout |
+| `labels.test.js` | label kategori baru, kode lama tetap terbaca, pilihan filter tanpa duplikat |
 | `integration.test.js` | seksi mitra di Detail Tempat dan layar Rencana (normal, mitra mati semua, katalog gagal) |
 
 ### Tabel uji fungsional
