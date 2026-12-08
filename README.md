@@ -12,19 +12,34 @@ Backend: repositori `jejakbandung` (microservice di STB, `https://jejakbandung.s
 | Login, Daftar | Form dengan validasi, pesan galat dari server |
 | Beranda | Tiga daftar: Terpopuler, Cocok Untukmu (dari minat), Hidden Gem; tarik untuk memuat ulang |
 | Cari | Aktivitas Seru atau Oleh-oleh, pencarian teks bebas, filter budget, durasi, ramah anak/lansia/turis, transportasi umum, kategori, daya tahan |
-| Detail Tempat | Info biaya, durasi, akses, ulasan terstruktur dengan badge Terverifikasi, check-in GPS, buka di Google Maps |
+| Detail Tempat | Info biaya, durasi, akses, ulasan terstruktur dengan badge Terverifikasi, check-in GPS, buka di Google Maps; halte Metro Jabar Trans terdekat dan bus berikutnya (TransitKu); titik cerita sejarah di sekitar (LokaCerita) |
 | Tulis Ulasan | Form bintang, komentar, cocok untuk, biaya, tips (validasi) |
+| Rencana | Itinerary otomatis 1–3 hari dari budget, minat, dan titik awal (pusat kota atau GPS); waktu tempuh OSRM, cerita LokaCerita, halte TransitKu, rute Google Maps, bagikan |
 | Profil | Atur minat, riwayat check-in, keluar |
 
-Navigasi: stack (Login/Daftar, Detail, Tulis Ulasan) + bottom tab (Beranda, Cari, Profil). Sesi disimpan di SecureStore dan diperpanjang otomatis saat aplikasi dibuka.
+Navigasi: stack (Login/Daftar, Detail, Tulis Ulasan) + bottom tab (Beranda, Cari, Rencana, Profil). Sesi disimpan di SecureStore dan diperpanjang otomatis saat aplikasi dibuka.
 
 Kondisi yang ditangani: memuat, galat dengan tombol "Coba lagi", data kosong, server tidak terjangkau (pesan jelas, data cache terakhir tetap ditampilkan dengan banner), batas pemanggilan (429), token kedaluwarsa (otomatis keluar).
 
 ## ApiService.js
 
-`src/services/ApiService.js` adalah satu-satunya pintu ke API: menyisipkan token Bearer, timeout 10 detik, memetakan galat ke pesan Indonesia (`NETWORK`, `TIMEOUT`, `UNAUTHORIZED`, `RATE_LIMIT`, `SERVER`, `BAD_REQUEST`), dan menyimpan cache GET 10 menit sebagai cadangan. Tahap berikutnya (Tugas 3) menambahkan pemanggilan API minimal 2 kelompok lain di berkas yang sama atau lewat layanan integrasi.
+`src/services/ApiService.js` adalah satu-satunya pintu ke API: menyisipkan token Bearer, timeout 10 detik, memetakan galat ke pesan Indonesia (`NETWORK`, `TIMEOUT`, `UNAUTHORIZED`, `RATE_LIMIT`, `SERVER`, `BAD_REQUEST`), dan menyimpan cache GET 10 menit sebagai cadangan.
 
 URL API dibaca dari `EXPO_PUBLIC_API_URL` (lihat `.env.example`); bawaan `https://jejakbandung.stei.site/api`.
+
+## Integrasi API kelompok lain (Tugas 3)
+
+`src/services/PartnerService.js` memanggil layanan di luar JejakBandung. Setiap panggilan memakai timeout 6 detik, header `X-API-Key`, dan rantai cadangan: data langsung → data tersimpan (30 menit) → data contoh berlabel. Key ditolak (401/403) selalu tampil sebagai galat, tidak disamarkan dengan data contoh.
+
+| Layanan | Endpoint | Dipakai di |
+|---|---|---|
+| LokaCerita (kelompok lain) | `GET /locations?city=bandung` | Detail Tempat (titik cerita dalam 1 km), Rencana (badge cerita dalam 300 m) |
+| TransitKu (kelompok lain) | `GET /stops/nearby`, `GET /stops/{id}/arrivals`, `GET /corridors` | Detail Tempat (halte dalam 800 m, perkiraan tiba, kepadatan, tarif), Rencana (halte terdekat tiap tempat) |
+| OSRM (API publik) | `GET /table/v1/driving/...` | Rencana (matriks waktu tempuh); bila gagal memakai perkiraan jarak garis lurus |
+
+Itinerary disusun `src/utils/itinerary.js` (algoritma greedy, tanpa AI): hanya dari katalog JejakBandung, nilai tempat = skor ulasan + kecocokan minat + bonus hidden gem − waktu tempuh, dibatasi budget dan 8 jam per hari (mulai 09.00), hari terakhir ditutup oleh-oleh.
+
+Key mitra diisi di `.env` lokal (`EXPO_PUBLIC_LOKACERITA_KEY`, `EXPO_PUBLIC_TRANSITKU_KEY`) dan untuk APK lewat variabel EAS, tidak pernah di-commit.
 
 ## Menjalankan
 
@@ -47,6 +62,8 @@ Check-in memerlukan izin lokasi dan posisi dalam radius 200 m dari titik tempat 
 ```bash
 npm install -g eas-cli
 eas login
+eas env:create --environment preview --name EXPO_PUBLIC_LOKACERITA_KEY --value <key-dari-LokaCerita> --visibility sensitive
+eas env:create --environment preview --name EXPO_PUBLIC_TRANSITKU_KEY --value <key-dari-TransitKu> --visibility sensitive
 eas build -p android --profile release     # menghasilkan .apk (profil di eas.json memakai URL https)
 ```
 
@@ -55,7 +72,7 @@ Ganti nama berkas hasil unduhan menjadi `Aplikasi_Release.apk`. Ikon dan splash 
 ## Pengujian
 
 ```bash
-npm test          # 43 uji Jest
+npm test          # 76 uji Jest
 npx expo export --platform android   # memastikan bundle terkompilasi
 ```
 
@@ -66,6 +83,9 @@ npx expo export --platform android   # memastikan bundle terkompilasi
 | `format.test.js` | format rupiah, durasi, rating, tautan peta |
 | `ApiService.test.js` | token, query, pemetaan galat, 401 logout, 429/5xx, network, timeout, cache cadangan |
 | `screens.test.js` | Login (validasi, sukses, gagal, server mati), Tulis Ulasan, PlaceCard, state view |
+| `itinerary.test.js` | jarak dan batas Bandung, itinerary: tanpa duplikat, batas 8 jam, budget, minat, jarak, oleh-oleh, deterministik, tautan rute |
+| `PartnerService.test.js` | LokaCerita, TransitKu, OSRM: header key, data langsung, cache, data contoh, 401, 404, 429, timeout |
+| `integration.test.js` | seksi mitra di Detail Tempat dan layar Rencana (normal, mitra mati semua, katalog gagal) |
 
 ### Tabel uji fungsional
 
