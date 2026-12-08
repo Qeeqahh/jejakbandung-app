@@ -9,4 +9,5 @@ coverage/
 npm-debug.*
 
 *.zip
-.claude/
+
+.env*.local
