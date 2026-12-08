@@ -1,14 +1,22 @@
 // Nama tampilan untuk slug kategori dari API, dan format kecil lain untuk UI.
+// Satu tempat punya satu kategori = alasan utama orang datang (aturan lengkap di README).
 export const KATEGORI = {
-  alam: 'Alam',
   sejarah: 'Sejarah',
-  'kafe-foto': 'Kafe & foto',
-  'workshop-budaya': 'Workshop budaya',
+  alam: 'Alam & taman kota',
+  'seni-budaya': 'Seni & budaya',
   hiburan: 'Hiburan',
+  kuliner: 'Kuliner & kafe',
+  // kode lama sebelum migrasi 1796000000, tetap dikenali bila server belum diperbarui
+  'kafe-foto': 'Kuliner & kafe',
+  'workshop-budaya': 'Seni & budaya',
   makanan: 'Makanan',
   kerajinan: 'Kerajinan',
   fesyen: 'Fesyen',
 };
+
+// Urutan pilihan di filter dan minat. Kerajinan disembunyikan sampai ada tempatnya di katalog.
+export const KATEGORI_AKTIVITAS = ['sejarah', 'alam', 'seni-budaya', 'hiburan', 'kuliner'];
+export const KATEGORI_OLEH = ['makanan', 'fesyen'];
 
 export const kategoriLabel = (k) => KATEGORI[k] || (k ? String(k).replace(/-/g, ' ') : '');
 

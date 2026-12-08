@@ -9,7 +9,8 @@ import { formatBiaya, formatRating } from '../utils/format';
 import { kategoriLabel } from '../utils/labels';
 
 const ICON = {
-  alam: 'leaf-outline', sejarah: 'library-outline', 'kafe-foto': 'cafe-outline', 'workshop-budaya': 'color-palette-outline',
+  alam: 'leaf-outline', sejarah: 'library-outline', kuliner: 'cafe-outline', 'seni-budaya': 'color-palette-outline',
+  'kafe-foto': 'cafe-outline', 'workshop-budaya': 'color-palette-outline',
   hiburan: 'happy-outline', makanan: 'restaurant-outline', kerajinan: 'construct-outline', fesyen: 'shirt-outline',
 };
 

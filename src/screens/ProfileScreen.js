@@ -12,9 +12,9 @@ import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
 import { API_URL } from '../config';
 import { colors, gutter } from '../theme';
-import { formatTanggal, initials, kategoriLabel } from '../utils/labels';
+import { KATEGORI_AKTIVITAS, KATEGORI_OLEH, formatTanggal, initials, kategoriLabel } from '../utils/labels';
 
-const MINAT = ['alam', 'sejarah', 'kafe-foto', 'workshop-budaya', 'hiburan', 'makanan', 'kerajinan', 'fesyen'];
+const MINAT = [...KATEGORI_AKTIVITAS, ...KATEGORI_OLEH];
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 export default function ProfileScreen() {

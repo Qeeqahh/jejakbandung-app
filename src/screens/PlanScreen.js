@@ -21,13 +21,13 @@ import { colors, gutter, radius } from '../theme';
 import { formatBiaya, formatDurasi, formatRupiah } from '../utils/format';
 import { estimateTravelMin, formatJarak, haversineM, inBandung, PUSAT_KOTA } from '../utils/geo';
 import { buildItinerary, directionsUrl, formatJam } from '../utils/itinerary';
-import { kategoriLabel } from '../utils/labels';
+import { KATEGORI_AKTIVITAS, kategoriLabel } from '../utils/labels';
 
 const DAYS = [1, 2, 3];
 const BUDGETS = [
   { l: '≤ Rp 100 rb', v: 100000 }, { l: '≤ Rp 300 rb', v: 300000 }, { l: '≤ Rp 500 rb', v: 500000 }, { l: 'Tanpa batas', v: null },
 ];
-const MINAT = ['alam', 'sejarah', 'kafe-foto', 'workshop-budaya', 'hiburan'];
+const MINAT = KATEGORI_AKTIVITAS;
 const LEARNING_RADIUS_M = 300;
 
 function Group({ title, children }) {

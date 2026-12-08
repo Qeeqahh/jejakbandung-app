@@ -13,14 +13,14 @@ import { CachedBanner, EmptyView, ErrorView, LoadingView } from '../components/S
 import ApiService from '../services/ApiService';
 import { colors, gutter, radius } from '../theme';
 import { buildPlaceFilter } from '../utils/filters';
-import { kategoriLabel } from '../utils/labels';
+import { KATEGORI_AKTIVITAS, KATEGORI_OLEH, kategoriLabel } from '../utils/labels';
 
 const BUDGETS = [
   { l: 'Gratis', v: 0 }, { l: '≤ Rp 50 rb', v: 50000 }, { l: '≤ Rp 100 rb', v: 100000 }, { l: '≤ Rp 300 rb', v: 300000 },
 ];
 const DURASI = [{ l: '≤ 1 jam', v: 60 }, { l: '≤ 2 jam', v: 120 }, { l: '≤ 3 jam', v: 180 }];
-const KAT_AKTIVITAS = ['alam', 'sejarah', 'kafe-foto', 'workshop-budaya', 'hiburan'];
-const KAT_OLEH = ['makanan', 'kerajinan', 'fesyen'];
+const KAT_AKTIVITAS = KATEGORI_AKTIVITAS;
+const KAT_OLEH = KATEGORI_OLEH;
 const FLAG_LABEL = {
   ramahAnak: 'Ramah anak', ramahLansia: 'Ramah lansia', transportUmum: 'Transportasi umum',
   ramahTuris: 'Ramah turis asing', tahan: 'Tahan ≥ 7 hari',
