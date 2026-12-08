@@ -69,7 +69,7 @@ describe('TransitSection', () => {
 describe('PlanScreen', () => {
   const places = [
     { id: 'kaa', nama: 'Museum Konferensi Asia Afrika', tipe: 'aktivitas', kategori: 'sejarah', lat: -6.9211, lng: 107.6098, biaya_min: 0, biaya_max: 10000, durasi_menit: 75, skor_rating: 4.6, jumlah_ulasan: 2 },
-    { id: 'braga', nama: 'Jalan Braga', tipe: 'aktivitas', kategori: 'kafe-foto', lat: -6.9175, lng: 107.6092, biaya_min: 0, biaya_max: 100000, durasi_menit: 120, skor_rating: 4.5, jumlah_ulasan: 12 },
+    { id: 'braga', nama: 'Jalan Braga', tipe: 'aktivitas', kategori: 'kuliner', lat: -6.9175, lng: 107.6092, biaya_min: 0, biaya_max: 100000, durasi_menit: 120, skor_rating: 4.5, jumlah_ulasan: 12 },
   ];
 
   test('menyusun rencana dari API sendiri + OSRM + LokaCerita + TransitKu', async () => {

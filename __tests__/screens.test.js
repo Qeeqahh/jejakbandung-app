@@ -84,7 +84,7 @@ describe('WriteReviewScreen', () => {
 });
 
 describe('Komponen', () => {
-  const place = { id: 'x1', nama: 'Jalan Braga', kategori: 'kafe-foto', area: 'Braga', biaya_min: 0, biaya_max: 100000, skor_rating: 4.43, jumlah_ulasan: 12, hidden_gem: false };
+  const place = { id: 'x1', nama: 'Jalan Braga', kategori: 'kuliner', area: 'Braga', biaya_min: 0, biaya_max: 100000, skor_rating: 4.43, jumlah_ulasan: 12, hidden_gem: false };
 
   test('PlaceCard menampilkan nama, rating, biaya dan memanggil onPress', async () => {
     const onPress = jest.fn();
