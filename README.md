@@ -14,7 +14,7 @@ Backend: repositori `jejakbandung` (microservice di STB, `https://jejakbandung.s
 | Cari | Aktivitas Seru atau Oleh-oleh, pencarian teks bebas, filter budget, durasi, ramah anak/lansia/turis, transportasi umum, kategori, daya tahan |
 | Detail Tempat | Info biaya, durasi, akses, ulasan terstruktur dengan badge Terverifikasi, check-in GPS, buka di Google Maps; halte Metro Jabar Trans terdekat dan bus berikutnya (TransitKu); titik cerita sejarah di sekitar (LokaCerita) |
 | Tulis Ulasan | Form bintang, komentar, cocok untuk, biaya, tips (validasi) |
-| Rencana | Itinerary otomatis 1–3 hari dari budget, minat, dan titik awal (pusat kota atau GPS); waktu tempuh OSRM, cerita LokaCerita, halte TransitKu, rute Google Maps, bagikan |
+| Rencana | Itinerary otomatis 1–3 hari dari budget, minat, titik awal (pusat kota atau GPS), jumlah orang, dan catatan; waktu tempuh OSRM, cerita LokaCerita, halte TransitKu, rute Google Maps; hapus tempat lalu rencana disusun ulang; simpan di HP; bagikan teks + tautan rute Google Maps per hari |
 | Profil | Atur minat, riwayat check-in, keluar |
 
 Navigasi: stack (Login/Daftar, Detail, Tulis Ulasan) + bottom tab (Beranda, Cari, Rencana, Profil). Sesi disimpan di SecureStore dan diperpanjang otomatis saat aplikasi dibuka.
@@ -40,6 +40,8 @@ URL API dibaca dari `EXPO_PUBLIC_API_URL` (lihat `.env.example`); bawaan `https:
 Kategori tempat (`src/utils/labels.js`) mengikuti backend: sejarah, alam & taman kota, seni & budaya, hiburan, kuliner & kafe untuk aktivitas; makanan dan fesyen untuk oleh-oleh. Satu tempat = satu kategori, yaitu alasan utama orang datang. Kerajinan disembunyikan dari filter sampai ada tempatnya di katalog.
 
 Itinerary disusun `src/utils/itinerary.js` (algoritma greedy, tanpa AI): hanya dari katalog JejakBandung, nilai tempat = skor ulasan + kecocokan minat + bonus hidden gem − waktu tempuh, dibatasi budget dan 8 jam per hari (mulai 09.00), hari terakhir ditutup oleh-oleh.
+
+Tempat yang dihapus pengguna dikeluarkan dari daftar kandidat sebelum algoritma dipanggil, jadi algoritmanya sama dan slot kosong terisi kandidat terbaik berikutnya. Budget tetap per orang; jumlah orang hanya mengalikan total biaya. Catatan disimpan dan ikut dibagikan, tidak diolah otomatis. Rencana terakhir disimpan di HP (`src/utils/planShare.js`, SecureStore) dan bisa dibuka tanpa internet.
 
 Key mitra diisi di `.env` lokal (`EXPO_PUBLIC_LOKACERITA_KEY`, `EXPO_PUBLIC_TRANSITKU_KEY`) dan untuk APK lewat variabel EAS, tidak pernah di-commit.
 
@@ -74,7 +76,7 @@ Ganti nama berkas hasil unduhan menjadi `Aplikasi_Release.apk`. Ikon dan splash 
 ## Pengujian
 
 ```bash
-npm test          # 79 uji Jest
+npm test          # 91 uji Jest
 npx expo export --platform android   # memastikan bundle terkompilasi
 ```
 
@@ -88,7 +90,8 @@ npx expo export --platform android   # memastikan bundle terkompilasi
 | `itinerary.test.js` | jarak dan batas Bandung, itinerary: tanpa duplikat, batas 8 jam, budget, minat, jarak, oleh-oleh, deterministik, tautan rute |
 | `PartnerService.test.js` | LokaCerita, TransitKu, OSRM: header key, data langsung, cache, data contoh, 401, 404, 429, timeout |
 | `labels.test.js` | label kategori baru, kode lama tetap terbaca, pilihan filter tanpa duplikat |
-| `integration.test.js` | seksi mitra di Detail Tempat dan layar Rencana (normal, mitra mati semua, katalog gagal) |
+| `integration.test.js` | seksi mitra di Detail Tempat dan layar Rencana (normal, mitra mati semua, katalog gagal, hapus tempat dan kembalikan, jumlah orang dan catatan ikut dibagikan, simpan lalu buka lagi, hapus rencana tersimpan) |
+| `planShare.test.js` | jumlah orang, biaya rombongan, catatan, teks bagikan dengan tautan Google Maps, simpan dan baca SecureStore, data tersimpan rusak |
 
 ### Tabel uji fungsional
 

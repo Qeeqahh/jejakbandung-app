@@ -1,5 +1,7 @@
 // Uji layar untuk fitur integrasi (Tugas 3): seksi mitra di Detail Tempat dan Rencana Perjalanan.
 import React from 'react';
+import { Share } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { LearningSpotsSection, TransitSection } from '../src/components/PartnerSections';
 import PlanScreen from '../src/screens/PlanScreen';
@@ -109,5 +111,85 @@ describe('PlanScreen', () => {
     const { getByTestId } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
     await fireEvent.press(getByTestId('btn-susun'));
     await waitFor(() => expect(getByTestId('error-view')).toBeTruthy());
+  });
+
+  // Mitra dibuat "live tanpa data" agar uji fokus ke fitur rencana.
+  const mockServices = () => {
+    const getPlaces = jest.spyOn(ApiService, 'getPlaces').mockResolvedValue({ items: places });
+    jest.spyOn(PartnerService, 'getTravelMatrix').mockResolvedValue({ source: 'osrm', minutes: [[0, 10, 12], [10, 0, 8], [12, 8, 0]] });
+    jest.spyOn(PartnerService, 'getLearningSpots').mockResolvedValue({ source: 'live', items: [] });
+    jest.spyOn(PartnerService, 'getNearbyStops').mockResolvedValue({ source: 'live', items: [] });
+    return { getPlaces };
+  };
+
+  test('hapus tempat: rencana disusun ulang tanpa tempat itu dan bisa dikembalikan', async () => {
+    const { getPlaces } = mockServices();
+    const { getByTestId, findByTestId, queryByTestId } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(getByTestId('btn-susun'));
+    expect(await findByTestId('stop-kaa')).toBeTruthy();
+    await fireEvent.press(getByTestId('remove-kaa'));
+    await waitFor(() => expect(getPlaces).toHaveBeenCalledTimes(2));
+    expect(await findByTestId('stop-braga')).toBeTruthy();
+    expect(queryByTestId('stop-kaa')).toBeNull();
+    expect(getByTestId('excluded-info')).toBeTruthy();
+    await fireEvent.press(getByTestId('btn-reset-excluded'));
+    expect(await findByTestId('stop-kaa')).toBeTruthy();
+    expect(queryByTestId('excluded-info')).toBeNull();
+  });
+
+  test('jumlah orang dan catatan tampil di hasil dan ikut dibagikan dengan tautan Google Maps', async () => {
+    mockServices();
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });
+    const { getByTestId, findByTestId } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(getByTestId('orang-3'));
+    await fireEvent.changeText(getByTestId('plan-note'), 'bawa anak kecil');
+    await fireEvent.press(getByTestId('btn-susun'));
+    expect(await findByTestId('plan-group-total')).toBeTruthy();
+    expect(getByTestId('plan-note-view').props.children.join('')).toMatch(/bawa anak kecil/);
+    await fireEvent.press(getByTestId('btn-share'));
+    const msg = shareSpy.mock.calls[0][0].message;
+    expect(msg).toMatch(/Rombongan: 3 orang/);
+    expect(msg).toMatch(/Catatan: bawa anak kecil/);
+    expect(msg).toMatch(/Rute Google Maps: https:\/\/www\.google\.com\/maps\/dir\//);
+  });
+
+  test('simpan rencana lalu buka lagi dari HP tanpa memanggil API', async () => {
+    const { getPlaces } = mockServices();
+    const { getByTestId, findByTestId, unmount } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(getByTestId('btn-susun'));
+    await findByTestId('plan-result');
+    await fireEvent.press(getByTestId('btn-save'));
+    expect((await findByTestId('save-msg')).props.children).toMatch(/disimpan/);
+    const [key, raw] = SecureStore.setItemAsync.mock.calls[SecureStore.setItemAsync.mock.calls.length - 1];
+    expect(key).toBe('jb_saved_plan');
+    await unmount();
+
+    // Layar dibuka lagi: rencana tersimpan dibaca dari SecureStore.
+    SecureStore.getItemAsync.mockResolvedValueOnce(raw);
+    const calls = getPlaces.mock.calls.length;
+    const screen = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    const openBtn = await screen.findByTestId('btn-open-saved');
+    await fireEvent.press(openBtn);
+    expect(screen.getByTestId('plan-result')).toBeTruthy();
+    expect(screen.getByTestId('stop-kaa')).toBeTruthy();
+    expect(screen.getByTestId('travel-source').props.children).toMatch(/Rencana tersimpan/);
+    expect(screen.queryByTestId('remove-kaa')).toBeNull();
+    expect(getPlaces.mock.calls.length).toBe(calls);
+  });
+
+  test('rencana tersimpan bisa dihapus', async () => {
+    mockServices();
+    const saved = {
+      v: 1, savedAt: '2026-12-10T08:00:00.000Z',
+      params: { days: 1, budget: null, minat: [], startMode: 'center', orang: 1, catatan: '', excluded: [] },
+      start: { id: 'start', lat: -6.9219, lng: 107.6069, label: 'Pusat kota' },
+      plan: { totalCost: 0, days: [{ day: 1, endMin: 600, cost: 0, stops: [] }] },
+    };
+    SecureStore.getItemAsync.mockResolvedValueOnce(JSON.stringify(saved));
+    const { findByTestId, getByTestId, queryByTestId } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    expect(await findByTestId('saved-plan')).toBeTruthy();
+    await fireEvent.press(getByTestId('btn-delete-saved'));
+    await waitFor(() => expect(queryByTestId('saved-plan')).toBeNull());
+    expect(SecureStore.deleteItemAsync).toHaveBeenCalledWith('jb_saved_plan');
   });
 });
