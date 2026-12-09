@@ -2,7 +2,8 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import LoginScreen from '../src/screens/LoginScreen';
 import WriteReviewScreen from '../src/screens/WriteReviewScreen';
-import PlaceCard from '../src/components/PlaceCard';
+import { Linking } from 'react-native';
+import PlaceCard, { PhotoCredit, PlacePhoto } from '../src/components/PlaceCard';
 import { ErrorView, EmptyView, LoadingView } from '../src/components/StateViews';
 import ApiService, { ApiError } from '../src/services/ApiService';
 
@@ -94,6 +95,20 @@ describe('Komponen', () => {
     expect(getByText('Gratis - Rp 100.000')).toBeTruthy();
     await fireEvent.press(getByTestId('place-x1'));
     expect(onPress).toHaveBeenCalledWith(place);
+  });
+
+  test('foto asli memakai kredit yang membuka halaman sumber; tanpa foto tampil ikon kategori', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const withPhoto = { ...place, foto: 'https://example.org/a.jpg', foto_kredit: 'Fotografer, CC BY-SA 4.0, via Wikimedia Commons', foto_sumber: 'https://commons.wikimedia.org/wiki/File:A.jpg' };
+    const { getByTestId, getByText } = await render(<PhotoCredit place={withPhoto} />);
+    expect(getByText(/Foto: Fotografer, CC BY-SA 4.0/)).toBeTruthy();
+    await fireEvent.press(getByTestId('photo-credit'));
+    expect(open).toHaveBeenCalledWith('https://commons.wikimedia.org/wiki/File:A.jpg');
+    const empty = await render(<PhotoCredit place={{ ...place, foto: '' }} />);
+    expect(empty.queryByTestId('photo-credit')).toBeNull();
+    const hasImage = (r) => JSON.stringify(r.toJSON()).includes('"type":"Image"');
+    expect(hasImage(await render(<PlacePhoto place={{ ...place, foto: '' }} />))).toBe(false);
+    expect(hasImage(await render(<PlacePhoto place={withPhoto} />))).toBe(true);
   });
 
   test('PlaceCard menampilkan badge Hidden Gem', async () => {

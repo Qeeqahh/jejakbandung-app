@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import {
-  buildShareText, cleanCatatan, clampOrang, compactPlan, isValidSaved, loadSavedPlan, SAVED_PLAN_KEY, savePlan,
+  buildShareText, cleanCatatan, COST_NOTE, clampOrang, compactPlan, isValidSaved, loadSavedPlan, SAVED_PLAN_KEY, savePlan,
   totalForGroup,
 } from '../src/utils/planShare';
 
@@ -58,6 +58,14 @@ describe('teks bagikan', () => {
     expect(text.match(/Rute Google Maps/g)).toHaveLength(1);
     expect(text).not.toMatch(/Rombongan/);
     expect(text).not.toMatch(/Catatan/);
+    expect(text).not.toMatch(/Hanya tempat/);
+  });
+
+  test('menyebut kebutuhan rombongan dan keterangan biaya minimum', () => {
+    const text = buildShareText({ plan: PLAN, start: START, days: 2, ramahAnak: true, ramahLansia: true });
+    expect(text).toMatch(/Hanya tempat ramah anak dan ramah lansia/);
+    expect(text).toMatch(/Perkiraan biaya minimum/);
+    expect(text).toContain(COST_NOTE);
   });
 });
 
@@ -70,6 +78,8 @@ describe('simpan rencana', () => {
     expect(d.savedAt).toBe('2026-12-10T08:00:00.000Z');
     expect(d.params.catatan).toBe('bawa anak');
     expect(d.params.excluded).toEqual(['x']);
+    expect(d.params.ramahAnak).toBe(false);
+    expect(compactPlan({ plan: PLAN, start: START, params: { ...params, ramahAnak: true } }).params.ramahAnak).toBe(true);
     const p = d.plan.days[0].stops[0].place;
     expect(p.nama).toBe('Tempat a');
     expect(p.deskripsi).toBeUndefined();

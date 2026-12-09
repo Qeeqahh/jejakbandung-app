@@ -7,7 +7,7 @@ import * as Location from 'expo-location';
 import Button from '../components/Button';
 import RatingStars from '../components/RatingStars';
 import T from '../components/T';
-import { PlacePhoto } from '../components/PlaceCard';
+import { PhotoCredit, PlacePhoto } from '../components/PlaceCard';
 import { IconButton, SectionTitle } from '../components/Layout';
 import { CachedBanner, ErrorView, InlineAlert, LoadingView } from '../components/StateViews';
 import { LearningSpotsSection, TransitSection } from '../components/PartnerSections';
@@ -131,6 +131,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })}
       >
         <PlacePhoto place={place} style={[styles.hero, { height: heroH }]} iconSize={32} />
+        <PhotoCredit place={place} style={styles.credit} />
 
         <View style={styles.pad}>
           <T variant="label">{[kategoriLabel(place.kategori), place.area].filter(Boolean).join(' · ')}</T>
@@ -234,6 +235,7 @@ export default function PlaceDetailScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
+  credit: { paddingHorizontal: gutter, paddingTop: 6 },
   root: { flex: 1, backgroundColor: colors.paper },
   hero: { width: '100%', height: 320 },
   back: { position: 'absolute', left: 12 },

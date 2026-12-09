@@ -32,7 +32,8 @@ describe('ApiService', () => {
     fetch.mockResolvedValue(ok({ items: [] }));
     await ApiService.getPopular();
     expect(fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer abc');
-    expect(fetch.mock.calls[0][0]).toContain('sort=-skor_rating');
+    // Terpopuler = paling banyak diulas, lalu skor tertinggi
+    expect(decodeURIComponent(fetch.mock.calls[0][0])).toContain('sort=-jumlah_ulasan,-skor_rating');
   });
 
   test('getHiddenGems memakai filter hidden_gem', async () => {

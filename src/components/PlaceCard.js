@@ -1,7 +1,7 @@
 // Tempat dalam daftar. variant "row" (default): thumbnail + teks, mudah dipindai.
 // variant "feature": foto besar berjudul serif untuk item teratas Beranda.
 import React from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import T from './T';
 import { colors, gutter, radius, serif } from '../theme';
@@ -20,6 +20,18 @@ export function PlacePhoto({ place, style, iconSize = 24 }) {
     <View style={[styles.photo, styles.placeholder, style]}>
       <Ionicons name={ICON[place.kategori] || 'location-outline'} size={iconSize} color={colors.ink3} />
     </View>
+  );
+}
+
+// Kredit pembuat dan lisensi foto (lisensi CC BY/BY-SA mewajibkannya). Ketuk untuk membuka halaman sumber.
+export function PhotoCredit({ place, style }) {
+  if (!place.foto || !place.foto_kredit) return null;
+  const src = place.foto_sumber;
+  return (
+    <Pressable onPress={() => src && Linking.openURL(src)} disabled={!src} accessibilityRole={src ? 'link' : 'text'}
+      style={style} testID="photo-credit">
+      <T variant="small" color="ink3" numberOfLines={2}>Foto: {place.foto_kredit}</T>
+    </Pressable>
   );
 }
 

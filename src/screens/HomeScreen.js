@@ -61,7 +61,7 @@ export default function HomeScreen({ navigation }) {
   const noInterest = seg === 'foryou' && !minat.length;
 
   const intro = {
-    popular: <T variant="small" color="ink2">Diurutkan dari skor ulasan tertinggi.</T>,
+    popular: <T variant="small" color="ink2">Paling banyak diulas pengunjung.</T>,
     gems: <T variant="small" color="ink2">Hidden Gem: dinilai tinggi, tapi belum banyak yang mengulas.</T>,
     foryou: (
       <T variant="small" color="ink2" numberOfLines={2}>

@@ -1,8 +1,11 @@
 // Itinerary Otomatis (subdomain core): menyusun rencana per hari HANYA dari kandidat katalog JejakBandung.
 // Algoritma serakah (greedy) yang bisa diuji: di setiap langkah dipilih tempat dengan nilai terbaik
 // (skor ulasan, kecocokan minat, Hidden Gem) dikurangi penalti waktu tempuh, selama masih muat
-// dalam jam jalan-jalan hari itu dan sisa budget. Tidak ada tempat yang dikarang.
+// dalam jam jalan-jalan hari itu, jam buka tempat, dan sisa budget. Tidak ada tempat yang dikarang.
+// Jam buka dibaca dari teks jam_buka (utils/hours.js): kunjungan harus selesai sebelum tutup, dan bila
+// tiba sebelum buka, waktu menunggu dihitung seperti waktu tempuh (ikut mengurangi nilai).
 import { estimateTravelMin } from './geo';
+import { openWindow } from './hours';
 import { kategoriLabel } from './labels';
 
 export const DAY_START_MIN = 9 * 60; // mulai 09.00
@@ -20,17 +23,30 @@ function value(p, minat, travelMin) {
   return v - travelMin * 0.03; // 30 menit perjalanan = -0,9 poin
 }
 
-function reasonsFor(p, minat, travelMin, fromStart) {
+function reasonsFor(p, minat, travelMin, fromStart, waitMin = 0) {
   const r = [];
   if (num(p.jumlah_ulasan) > 0) r.push(`Skor ${placeScore(p).toFixed(1)} dari ${p.jumlah_ulasan} ulasan`);
   if (minat.includes(p.kategori)) r.push(`Sesuai minat ${kategoriLabel(p.kategori).toLowerCase()}`);
   if (p.hidden_gem) r.push('Hidden Gem');
   if (num(p.biaya_min) === 0) r.push('Gratis');
   r.push(`${travelMin} menit dari ${fromStart ? 'titik awal' : 'tempat sebelumnya'}`);
+  const w = openWindow(p);
+  if (w) r.push(`Buka ${w.exact ? '' : 'sekitar '}${formatJam(w.open)}-${formatJam(w.close)}`);
+  if (waitMin > 0) r.push(`Menunggu buka ${waitMin} menit`);
   return r;
 }
 
-const olehValue = (c) => placeScore(c.p) - c.t * 0.03;
+const olehValue = (c) => placeScore(c.p) - (c.t + c.wait) * 0.03;
+
+// Jadwal kunjungan bila berangkat pada menit ke-`clock` (sejak DAY_START_MIN) dengan waktu tempuh t.
+// null bila tempat sudah tutup sebelum kunjungan selesai.
+function slot(p, clock, t, dur) {
+  const arrive = DAY_START_MIN + clock + t;
+  const w = openWindow(p);
+  const begin = w ? Math.max(arrive, w.open) : arrive;
+  if (w && begin + dur > w.close) return null;
+  return { begin, wait: begin - arrive };
+}
 
 export function formatJam(minutesOfDay) {
   const m = Math.round(minutesOfDay);
@@ -67,51 +83,62 @@ export function buildItinerary(places, o = {}) {
     let clock = 0;
     let dayCost = 0;
     const lastDay = d === days - 1;
-    // Hari terakhir menyisakan 45 menit untuk mampir oleh-oleh.
-    const limit = lastDay && oleh.length ? dayMinutes - 45 : dayMinutes;
+    // Toko oleh-oleh terbaik yang masih terjangkau bila berangkat dari `from` pada menit `at`.
+    const olehFrom = (from, at, budget) => oleh
+      .filter((p) => !used.has(p.id) && num(p.biaya_min) <= budget)
+      .map((p) => {
+        const t = travel(from, { id: p.id, lat: num(p.lat), lng: num(p.lng) });
+        const dur = num(p.durasi_menit, 30) || 30;
+        const sl = slot(p, at, t, dur);
+        return sl && at + t + sl.wait + dur <= dayMinutes ? { p, t, dur, ...sl } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => olehValue(b) - olehValue(a) || (a.p.id < b.p.id ? -1 : 1))[0];
 
     for (;;) {
       let best = null;
+      // Hari terakhir: tempat berikutnya hanya dipilih bila setelahnya masih ada toko oleh-oleh yang
+      // terjangkau dan buka. Bila sejak awal tidak ada yang terjangkau, syarat ini tidak berlaku.
+      const keepOleh = lastDay && !!olehFrom(here, clock, budgetLeft);
       pool.forEach((p) => {
         if (used.has(p.id)) return;
         const cost = num(p.biaya_min);
         if (cost > budgetLeft) return;
         const t = travel(here, { id: p.id, lat: num(p.lat), lng: num(p.lng) });
         const dur = num(p.durasi_menit, DEFAULT_DURATION) || DEFAULT_DURATION;
-        if (clock + t + dur > limit) return;
-        const v = value(p, minat, t);
-        if (!best || v > best.v || (v === best.v && p.id < best.p.id)) best = { p, t, dur, cost, v };
+        const sl = slot(p, clock, t, dur);
+        if (!sl || clock + t + sl.wait + dur > dayMinutes) return;
+        const here2 = { id: p.id, lat: num(p.lat), lng: num(p.lng) };
+        if (keepOleh && !olehFrom(here2, clock + t + sl.wait + dur, budgetLeft - cost)) return;
+        const v = value(p, minat, t + sl.wait);
+        if (!best || v > best.v || (v === best.v && p.id < best.p.id)) best = { p, t, dur, cost, v, ...sl };
       });
       if (!best) break;
       used.add(best.p.id);
       budgetLeft -= best.cost;
       dayCost += best.cost;
       stops.push({
-        place: best.p, travelMin: best.t, startMin: DAY_START_MIN + clock + best.t, durationMin: best.dur,
-        reasons: reasonsFor(best.p, minat, best.t, fromStart),
+        place: best.p, travelMin: best.t, waitMin: best.wait, startMin: best.begin, durationMin: best.dur,
+        reasons: reasonsFor(best.p, minat, best.t, fromStart, best.wait),
       });
-      clock += best.t + best.dur;
+      clock += best.t + best.wait + best.dur;
       here = { id: best.p.id, lat: num(best.p.lat), lng: num(best.p.lng) };
       fromStart = false;
     }
 
     if (lastDay && oleh.length) {
-      const pick = oleh
-        .filter((p) => !used.has(p.id) && num(p.biaya_min) <= budgetLeft)
-        .map((p) => ({ p, t: travel(here, { id: p.id, lat: num(p.lat), lng: num(p.lng) }) }))
-        .filter(({ p, t }) => clock + t + (num(p.durasi_menit, 30) || 30) <= dayMinutes)
-        .sort((a, b) => olehValue(b) - olehValue(a) || (a.p.id < b.p.id ? -1 : 1))[0];
+      const pick = olehFrom(here, clock, budgetLeft);
       if (pick) {
-        const dur = num(pick.p.durasi_menit, 30) || 30;
+        const { dur } = pick;
         const cost = num(pick.p.biaya_min);
         used.add(pick.p.id);
         budgetLeft -= cost;
         dayCost += cost;
         stops.push({
-          place: pick.p, travelMin: pick.t, startMin: DAY_START_MIN + clock + pick.t, durationMin: dur,
-          reasons: ['Oleh-oleh sebelum pulang', ...reasonsFor(pick.p, minat, pick.t, fromStart).filter((x) => !x.startsWith('Sesuai'))],
+          place: pick.p, travelMin: pick.t, waitMin: pick.wait, startMin: pick.begin, durationMin: dur,
+          reasons: ['Oleh-oleh sebelum pulang', ...reasonsFor(pick.p, minat, pick.t, fromStart, pick.wait).filter((x) => !x.startsWith('Sesuai'))],
         });
-        clock += pick.t + dur;
+        clock += pick.t + pick.wait + dur;
       }
     }
 

@@ -9,6 +9,7 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import Button from '../components/Button';
 import Chip from '../components/Chip';
@@ -20,17 +21,28 @@ import { SourceNote } from '../components/PartnerSections';
 import { useAuth } from '../context/AuthContext';
 import ApiService from '../services/ApiService';
 import PartnerService from '../services/PartnerService';
-import { colors, gutter, radius } from '../theme';
+import { colors, gutter, hairline, radius, spacing } from '../theme';
 import { formatBiaya, formatDurasi, formatRupiah } from '../utils/format';
 import { estimateTravelMin, formatJarak, haversineM, inBandung, PUSAT_KOTA } from '../utils/geo';
 import { buildItinerary, directionsUrl, formatJam } from '../utils/itinerary';
 import { KATEGORI_AKTIVITAS, kategoriLabel } from '../utils/labels';
 import {
-  buildShareText, cleanCatatan, compactPlan, deleteSavedPlan, loadSavedPlan, MAX_CATATAN, ORANG_OPTIONS, savePlan,
-  totalForGroup,
+  buildShareText, cleanCatatan, compactPlan, COST_NOTE, deleteSavedPlan, loadSavedPlan, MAX_CATATAN, ORANG_OPTIONS,
+  ramahLabel, savePlan, totalForGroup,
 } from '../utils/planShare';
 
 const DAYS = [1, 2, 3];
+
+// Teks ruas perjalanan di garis jejak. Waktu tempuh dan menunggu buka tampil di sini, jadi
+// tidak diulang di daftar alasan tempat.
+function legLabel(s, i, start) {
+  const from = i === 0 ? `dari ${(start && start.label) || 'titik awal'}` : 'perjalanan';
+  const wait = Number(s.waitMin) > 0 ? `, tunggu buka ${s.waitMin} menit` : '';
+  return `${s.travelMin} menit ${from}${wait}`;
+}
+const stopReasons = (s) => (s.reasons || [])
+  .filter((r) => !/ menit dari (titik awal|tempat sebelumnya)$/.test(r) && !r.startsWith('Menunggu buka'))
+  .join(' · ');
 const BUDGETS = [
   { l: '≤ Rp 100 rb', v: 100000 }, { l: '≤ Rp 300 rb', v: 300000 }, { l: '≤ Rp 500 rb', v: 500000 }, { l: 'Tanpa batas', v: null },
 ];
@@ -70,6 +82,9 @@ export default function PlanScreen({ navigation }) {
   const [startMode, setStartMode] = useState('center');
   const [orang, setOrang] = useState(1);
   const [catatan, setCatatan] = useState('');
+  // Kebutuhan rombongan: bila dipilih, hanya tempat bertanda ramah anak/lansia yang menjadi kandidat.
+  const [ramahAnak, setRamahAnak] = useState(false);
+  const [ramahLansia, setRamahLansia] = useState(false);
   // Tempat yang dihapus pengguna dari rencana; tidak ikut menjadi kandidat saat disusun ulang.
   const [excluded, setExcluded] = useState([]);
   const [state, setState] = useState({ status: 'idle' });
@@ -99,8 +114,9 @@ export default function PlanScreen({ navigation }) {
       setState({ status: 'error', message: e.message });
       return;
     }
-    // Penyaringan input saja; algoritma penyusun di utils/itinerary.js tidak berubah.
-    const places = (res.items || []).filter((p) => !excl.includes(p.id));
+    // Penyaringan kandidat sebelum algoritma: tempat yang dihapus pengguna dan kebutuhan rombongan.
+    const places = (res.items || []).filter((p) => !excl.includes(p.id)
+      && (!ramahAnak || p.ramah_anak === true) && (!ramahLansia || p.ramah_lansia === true));
     const { start, note } = await resolveStart(startMode);
 
     // Waktu tempuh dari OSRM (satu permintaan matriks untuk titik awal + semua kandidat).
@@ -145,6 +161,7 @@ export default function PlanScreen({ navigation }) {
 
     setState({
       status: 'ok', plan, start, note, extra, cached: !!res._cached, travelSource: matrix.source,
+      ramah: { ramahAnak, ramahLansia }, // pilihan saat rencana ini disusun
       lokaSource: spotsRes.status === 'fulfilled' ? spotsRes.value.source : 'error',
       transitSource,
     });
@@ -163,7 +180,9 @@ export default function PlanScreen({ navigation }) {
 
   const share = async () => {
     if (state.status !== 'ok') return;
-    const message = buildShareText({ plan: state.plan, start: state.start, days: state.plan.days.length, orang, catatan });
+    const message = buildShareText({
+      plan: state.plan, start: state.start, days: state.plan.days.length, orang, catatan, ...state.ramah,
+    });
     try {
       await Share.share({ message });
     } catch (_) {}
@@ -173,7 +192,7 @@ export default function PlanScreen({ navigation }) {
     if (state.status !== 'ok') return;
     const data = compactPlan({
       plan: state.plan, start: state.start,
-      params: { days, budget, minat, startMode, orang, catatan, excluded },
+      params: { days, budget, minat, startMode, orang, catatan, excluded, ...state.ramah },
     });
     try {
       await savePlan(data);
@@ -195,8 +214,13 @@ export default function PlanScreen({ navigation }) {
     setOrang(p.orang);
     setCatatan(p.catatan);
     setExcluded(p.excluded);
+    setRamahAnak(!!p.ramahAnak);
+    setRamahLansia(!!p.ramahLansia);
     setSaveMsg(null);
-    setState({ status: 'ok', plan: saved.plan, start: saved.start, note: '', extra: {}, savedAt: saved.savedAt });
+    setState({
+      status: 'ok', plan: saved.plan, start: saved.start, note: '', extra: {}, savedAt: saved.savedAt,
+      ramah: { ramahAnak: !!p.ramahAnak, ramahLansia: !!p.ramahLansia },
+    });
   };
 
   const hapusTersimpan = async () => {
@@ -231,6 +255,10 @@ export default function PlanScreen({ navigation }) {
           <Chip label="Pusat kota" selected={startMode === 'center'} onPress={() => setStartMode('center')} testID="start-center" />
           <Chip label="Lokasi saya" selected={startMode === 'gps'} onPress={() => setStartMode('gps')} testID="start-gps" />
         </Group>
+        <Group title="Kebutuhan rombongan">
+          <Chip label="Ramah anak" selected={ramahAnak} onPress={() => setRamahAnak((v) => !v)} testID="plan-ramah-anak" />
+          <Chip label="Ramah lansia" selected={ramahLansia} onPress={() => setRamahLansia((v) => !v)} testID="plan-ramah-lansia" />
+        </Group>
         <Group title="Jumlah orang">
           {ORANG_OPTIONS.map((n) => (
             <Chip key={n} label={`${n} orang`} selected={orang === n} onPress={() => setOrang(n)} testID={`orang-${n}`} />
@@ -250,7 +278,7 @@ export default function PlanScreen({ navigation }) {
         {saved && !fromSaved ? (
           <View style={styles.savedCard} testID="saved-plan">
             <T variant="subhead">Rencana tersimpan</T>
-            <T variant="small" color="ink2" style={{ marginTop: 2 }}>
+            <T variant="small" color="ink2" style={{ marginTop: spacing.xxs }}>
               {saved.plan.days.length} hari · {saved.plan.days.reduce((a, d) => a + d.stops.length, 0)} tempat · disimpan {fmtTanggal(saved.savedAt)}
             </T>
             <View style={[styles.wrap, { marginTop: 8 }]}>
@@ -265,11 +293,13 @@ export default function PlanScreen({ navigation }) {
       {state.status === 'error' ? <ErrorView compact message={state.message} onRetry={() => susun()} /> : null}
       {empty ? (
         <EmptyView compact title="Belum ada tempat yang cocok" icon="map-outline"
-          message="Coba naikkan budget, kurangi minat, atau tambah jumlah hari." />
+          message={ramahLabel(state.ramah)
+            ? 'Coba naikkan budget, tambah jumlah hari, atau longgarkan pilihan ramah anak/lansia.'
+            : 'Coba naikkan budget, kurangi minat, atau tambah jumlah hari.'} />
       ) : null}
 
       {state.status === 'ok' && !empty ? (
-        <View style={{ marginTop: 28 }} testID="plan-result">
+        <View style={{ marginTop: spacing.xxl }} testID="plan-result">
           {state.cached ? <CachedBanner /> : null}
           <View style={{ paddingHorizontal: gutter }}>
             {state.note ? <InlineAlert tone="danger" style={{ marginBottom: 12 }}>{state.note}</InlineAlert> : null}
@@ -286,52 +316,80 @@ export default function PlanScreen({ navigation }) {
                   : 'Layanan rute tidak terjangkau, waktu tempuh memakai perkiraan jarak.'}
             </T>
             <T variant="body" style={{ marginTop: 8 }}>
-              Perkiraan biaya masuk: <T variant="subhead">{formatRupiah(state.plan.totalCost)}</T> per orang
+              Perkiraan biaya minimum: <T variant="subhead">{formatRupiah(state.plan.totalCost)}</T> per orang
             </T>
+            <T variant="small" color="ink3" testID="plan-cost-note">{COST_NOTE}</T>
             {orang > 1 ? (
               <T variant="body" testID="plan-group-total">
                 Total {orang} orang: <T variant="subhead">{formatRupiah(totalForGroup(state.plan.totalCost, orang))}</T>
               </T>
             ) : null}
+            {ramahLabel(state.ramah) ? (
+              <T variant="small" color="ink2" style={{ marginTop: spacing.xs }} testID="plan-ramah-view">
+                Hanya tempat {ramahLabel(state.ramah)}.
+              </T>
+            ) : null}
             {cleanCatatan(catatan) ? (
-              <T variant="small" color="ink2" style={{ marginTop: 6 }} testID="plan-note-view">Catatan: {cleanCatatan(catatan)}</T>
+              <T variant="small" color="ink2" style={{ marginTop: spacing.xs }} testID="plan-note-view">Catatan: {cleanCatatan(catatan)}</T>
             ) : null}
 
             {state.plan.days.map((d) => {
               const url = directionsUrl(state.start, d.stops);
               return (
                 <View key={d.day} style={{ marginTop: 24 }}>
-                  <SectionTitle action={d.stops.length ? <T variant="small" color="ink3">{formatJam(d.stops[0].startMin)} - {formatJam(d.endMin)}</T> : null}>
+                  <SectionTitle action={d.stops.length ? <T variant="small" color="ink3" testID={`day-summary-${d.day}`}>{d.stops.length} tempat, selesai {formatJam(d.endMin)}</T> : null}>
                     Hari {d.day}
                   </SectionTitle>
                   {!d.stops.length ? <T variant="body" color="ink2">Tidak ada tempat tersisa yang muat untuk hari ini.</T> : null}
-                  {d.stops.map((s) => {
+                  {d.stops.map((s, i) => {
                     const ex = state.extra[s.place.id] || {};
+                    const last = i === d.stops.length - 1;
+                    const reasons = stopReasons(s);
                     return (
-                      <Pressable key={s.place.id} onPress={() => navigation.navigate('PlaceDetail', { place: s.place })}
-                        accessibilityRole="button" style={({ pressed }) => [styles.stop, pressed && { opacity: 0.8 }]} testID={`stop-${s.place.id}`}>
-                        <T variant="subhead" style={styles.time}>{formatJam(s.startMin)}</T>
-                        <View style={{ flex: 1 }}>
-                          <T variant="subhead">{s.place.nama}</T>
-                          <T variant="small" color="ink2">
-                            {[kategoriLabel(s.place.kategori), formatDurasi(s.durationMin), formatBiaya(s.place.biaya_min, s.place.biaya_max)].join(' · ')}
-                          </T>
-                          <T variant="small" color="ink3" style={{ marginTop: 4 }}>{s.reasons.join(' · ')}</T>
+                      <React.Fragment key={s.place.id}>
+                        {/* Ruas perjalanan menuju tempat ini: garis jejak putus-putus + waktu tempuh. */}
+                        <View style={styles.leg} testID={`leg-${s.place.id}`}>
+                          <View style={styles.rail}><View style={styles.dash} /></View>
+                          <View style={styles.legText}>
+                            <Ionicons name="car-outline" size={14} color={colors.ink3} style={{ marginRight: spacing.xs }} />
+                            <T variant="small" color="ink3" style={{ flex: 1 }}>{legLabel(s, i, state.start)}</T>
+                          </View>
+                        </View>
+                        <Pressable onPress={() => navigation.navigate('PlaceDetail', { place: s.place })}
+                          accessibilityRole="button" style={({ pressed }) => [styles.stop, pressed && { opacity: 0.8 }]} testID={`stop-${s.place.id}`}>
+                          <View style={styles.rail}>
+                            <T variant="subhead" style={styles.time}>{formatJam(s.startMin)}</T>
+                            <View style={styles.dot} />
+                            {!last ? <View style={styles.dash} /> : null}
+                          </View>
+                          <View style={styles.stopBody}>
+                            <T variant="subhead">{s.place.nama}</T>
+                            <T variant="small" color="ink2">
+                              {[kategoriLabel(s.place.kategori), formatDurasi(s.durationMin), formatBiaya(s.place.biaya_min, s.place.biaya_max)].join(' · ')}
+                            </T>
+                            {reasons ? <T variant="small" color="ink3" style={{ marginTop: spacing.xxs }}>{reasons}</T> : null}
                           {ex.spot ? (
-                            <T variant="small" style={styles.badge}>Cerita LokaCerita: {ex.spot.name} ({formatJarak(ex.spot.distanceM)})</T>
+                            <View style={styles.extra}>
+                              <Ionicons name="book-outline" size={14} color={colors.ink3} style={styles.extraIcon} />
+                              <T variant="small" color="ink2" style={{ flex: 1 }}>Cerita LokaCerita: {ex.spot.name} ({formatJarak(ex.spot.distanceM)})</T>
+                            </View>
                           ) : null}
                           {ex.halte ? (
-                            <T variant="small" color="ink2" style={{ marginTop: 4 }}>
-                              Halte MJT terdekat: {ex.halte.name}{ex.halte.corridor ? ` (${ex.halte.corridor.code})` : ''}
-                              {ex.halte.distance_m != null ? `, ${formatJarak(ex.halte.distance_m)}` : ''}
-                            </T>
+                            <View style={styles.extra}>
+                              <Ionicons name="bus-outline" size={14} color={colors.ink3} style={styles.extraIcon} />
+                              <T variant="small" color="ink2" style={{ flex: 1 }}>
+                                Halte MJT terdekat: {ex.halte.name}{ex.halte.corridor ? ` (${ex.halte.corridor.code})` : ''}
+                                {ex.halte.distance_m != null ? `, ${formatJarak(ex.halte.distance_m)}` : ''}
+                              </T>
+                            </View>
                           ) : null}
-                        </View>
-                        {!fromSaved ? (
-                          <IconButton icon="close" size={32} label={`Hapus ${s.place.nama} dari rencana`}
-                            onPress={() => removeStop(s.place.id)} testID={`remove-${s.place.id}`} />
-                        ) : null}
-                      </Pressable>
+                          </View>
+                          {!fromSaved ? (
+                            <IconButton icon="close" size={32} label={`Hapus ${s.place.nama} dari rencana`}
+                              onPress={() => removeStop(s.place.id)} testID={`remove-${s.place.id}`} />
+                          ) : null}
+                        </Pressable>
+                      </React.Fragment>
                     );
                   })}
                   {url ? (
@@ -357,18 +415,25 @@ export default function PlanScreen({ navigation }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.paper },
   wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-  stop: {
-    flexDirection: 'row', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line,
-    borderRadius: radius.md, padding: 14, marginBottom: 8,
+  // Garis jejak: kolom kiri berisi jam, titik, dan garis putus-putus yang menyambung ke tempat berikutnya.
+  // Garis memakai border di keempat sisi (lebar 0) agar putus-putusnya tampil sama di Android dan iOS.
+  stop: { flexDirection: 'row' },
+  stopBody: { flex: 1, paddingBottom: spacing.md },
+  rail: { width: 56, alignItems: 'flex-start' },
+  dash: {
+    flex: 1, width: 0, marginLeft: 3, minHeight: spacing.xs,
+    borderWidth: hairline, borderColor: colors.lineStrong, borderStyle: 'dashed', borderRadius: 1,
   },
-  time: { width: 56, fontSize: 15, color: colors.brand },
-  excluded: { flexDirection: 'row', alignItems: 'center', marginTop: 16 },
+  dot: { width: spacing.xs, height: spacing.xs, borderRadius: radius.full, backgroundColor: colors.ink, marginTop: spacing.xxs, marginBottom: spacing.xxs },
+  leg: { flexDirection: 'row' },
+  legText: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.xs },
+  // Jam memakai tinta, bukan hijau: hijau hanya untuk aksi primer, status aktif, dan terverifikasi.
+  time: { color: colors.ink, fontVariant: ['tabular-nums'] },
+  extra: { flexDirection: 'row', alignItems: 'flex-start', marginTop: spacing.xxs },
+  extraIcon: { marginTop: 2, marginRight: spacing.xs }, // marginTop 2: menengahkan ikon 14 px pada baris 18 px
+  excluded: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.md },
+  // Blok tonal tanpa garis, seperti tag tak terpilih.
   savedCard: {
-    marginTop: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line,
-    borderRadius: radius.md, padding: 14,
-  },
-  badge: {
-    marginTop: 6, alignSelf: 'flex-start', backgroundColor: colors.brandSoft, color: colors.brand, fontWeight: '600',
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.sm, overflow: 'hidden',
+    marginTop: spacing.md, backgroundColor: colors.sunken, borderRadius: radius.sm, padding: spacing.md,
   },
 });

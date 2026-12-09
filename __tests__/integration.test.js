@@ -137,6 +137,35 @@ describe('PlanScreen', () => {
     expect(queryByTestId('excluded-info')).toBeNull();
   });
 
+  test('garis jejak: tiap tempat punya ruas tempuh, kop hari meringkas, alasan tidak mengulang waktu tempuh', async () => {
+    mockServices();
+    const r = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(r.getByTestId('btn-susun'));
+    expect(await r.findByTestId('stop-kaa')).toBeTruthy();
+    const flat = (n) => [].concat(n.props.children).join('');
+    expect(flat(r.getByTestId('day-summary-1'))).toMatch(/^\d+ tempat, selesai \d{2}\.\d{2}$/);
+    const legs = r.getAllByTestId(/^leg-/);
+    expect(legs.length).toBe(r.getAllByTestId(/^stop-/).length);
+    expect(r.getByText(/menit dari Alun-Alun Bandung/)).toBeTruthy(); // ruas pertama dari titik awal
+    expect(r.queryByText(/menit dari (titik awal|tempat sebelumnya)/)).toBeNull();
+  });
+
+  test('ramah anak: hanya tempat bertanda ramah anak yang masuk rencana, biaya diberi keterangan', async () => {
+    jest.spyOn(ApiService, 'getPlaces').mockResolvedValue({
+      items: [{ ...places[0], ramah_anak: true }, { ...places[1], ramah_anak: false }],
+    });
+    jest.spyOn(PartnerService, 'getTravelMatrix').mockResolvedValue({ source: 'osrm', minutes: [[0, 10, 12], [10, 0, 8], [12, 8, 0]] });
+    jest.spyOn(PartnerService, 'getLearningSpots').mockResolvedValue({ source: 'live', items: [] });
+    jest.spyOn(PartnerService, 'getNearbyStops').mockResolvedValue({ source: 'live', items: [] });
+    const { getByTestId, findByTestId, queryByTestId } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(getByTestId('plan-ramah-anak'));
+    await fireEvent.press(getByTestId('btn-susun'));
+    expect(await findByTestId('stop-kaa')).toBeTruthy();
+    expect(queryByTestId('stop-braga')).toBeNull();
+    expect(getByTestId('plan-ramah-view').props.children.join('')).toMatch(/ramah anak/);
+    expect(getByTestId('plan-cost-note').props.children).toMatch(/belum termasuk transport/);
+  });
+
   test('jumlah orang dan catatan tampil di hasil dan ikut dibagikan dengan tautan Google Maps', async () => {
     mockServices();
     const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' });

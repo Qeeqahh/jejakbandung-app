@@ -50,6 +50,8 @@ export function compactPlan({ plan, start, params }, now = new Date()) {
       orang: clampOrang(params.orang),
       catatan: cleanCatatan(params.catatan),
       excluded: Array.isArray(params.excluded) ? params.excluded : [],
+      ramahAnak: !!params.ramahAnak,
+      ramahLansia: !!params.ramahLansia,
     },
     start: { id: 'start', lat: Number(start.lat), lng: Number(start.lng), label: start.label },
     plan: {
@@ -63,6 +65,7 @@ export function compactPlan({ plan, start, params }, now = new Date()) {
           startMin: s.startMin,
           durationMin: s.durationMin,
           travelMin: s.travelMin,
+          waitMin: Number(s.waitMin) || 0,
           reasons: Array.isArray(s.reasons) ? s.reasons : [],
         })),
       })),
@@ -97,11 +100,20 @@ export async function deleteSavedPlan() {
 }
 
 // Teks untuk dibagikan: jadwal per hari, tautan rute Google Maps per hari, catatan, dan biaya rombongan.
-export function buildShareText({ plan, start, days, orang = 1, catatan = '' }) {
+export const COST_NOTE = 'Dihitung dari harga tiket atau belanja terendah; belum termasuk transport, makan, dan parkir.';
+
+// Kebutuhan rombongan yang dipakai menyaring kandidat rencana.
+export function ramahLabel({ ramahAnak, ramahLansia } = {}) {
+  return [ramahAnak && 'ramah anak', ramahLansia && 'ramah lansia'].filter(Boolean).join(' dan ');
+}
+
+export function buildShareText({ plan, start, days, orang = 1, catatan = '', ramahAnak = false, ramahLansia = false }) {
   const n = clampOrang(orang);
   const note = cleanCatatan(catatan);
   const lines = [`Rencana Perjalanan JejakBandung (${days} hari)`, `Titik awal: ${start.label}`];
   if (n > 1) lines.push(`Rombongan: ${n} orang`);
+  const ramah = ramahLabel({ ramahAnak, ramahLansia });
+  if (ramah) lines.push(`Hanya tempat ${ramah}`);
   if (note) lines.push(`Catatan: ${note}`);
   plan.days.forEach((d) => {
     lines.push('', `Hari ${d.day}`);
@@ -109,7 +121,8 @@ export function buildShareText({ plan, start, days, orang = 1, catatan = '' }) {
     const url = directionsUrl(start, d.stops);
     if (url) lines.push(`Rute Google Maps: ${url}`);
   });
-  lines.push('', `Perkiraan biaya masuk: ${formatRupiah(plan.totalCost)} per orang`);
+  lines.push('', `Perkiraan biaya minimum: ${formatRupiah(plan.totalCost)} per orang`);
   if (n > 1) lines.push(`Total ${n} orang: ${formatRupiah(totalForGroup(plan.totalCost, n))}`);
+  lines.push(COST_NOTE);
   return lines.join('\n');
 }

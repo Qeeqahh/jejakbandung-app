@@ -124,7 +124,8 @@ export const ApiService = {
   // --- Tempat (Beranda)
   getPlaces: (query) => request('GET', '/places', { query, useCache: true }),
   getPlace: (id) => request('GET', `/places/${id}`, { useCache: true }),
-  getPopular: (perPage = 10) => ApiService.getPlaces({ perPage, sort: '-skor_rating,-jumlah_ulasan' }),
+  // Terpopuler = paling banyak diulas; bila jumlahnya sama, skor tertinggi didahulukan.
+  getPopular: (perPage = 10) => ApiService.getPlaces({ perPage, sort: '-jumlah_ulasan,-skor_rating' }),
   getHiddenGems: (perPage = 10) =>
     ApiService.getPlaces({ perPage, filter: '(hidden_gem=true)', sort: '-skor_rating' }),
   getForYou: (minat = [], perPage = 10) => {
