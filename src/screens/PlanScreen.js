@@ -103,6 +103,61 @@ export default function PlanScreen({ navigation }) {
 
   const toggleMinat = (k) => setMinat((m) => (m.includes(k) ? m.filter((x) => x !== k) : [...m, k]));
 
+  // Penyusunan dibagi dua:
+  // - susun(): bagian yang butuh jaringan (katalog, titik awal/GPS, matriks OSRM, LokaCerita, halte)
+  //   dan disimpan sebagai `base` di state;
+  // - planFor()/view(): bagian di HP (algoritma + tampilan) yang dipakai ulang saat tempat dihapus
+  //   atau dikembalikan, jadi tidak ada spinner dan tidak ada permintaan ulang ke server.
+  const planFor = (base, excl) => buildItinerary(
+    base.pool.filter((p) => !excl.includes(p.id)),
+    { ...base.opts, start: base.start, travelMin: base.travelMin },
+  );
+
+  // Halte MJT per tempat disimpan di halteCache (hasil Promise.allSettled); hanya tempat yang
+  // belum pernah ditanyakan yang diminta ke TransitKu.
+  const halteFor = async (plan, cache) => {
+    const need = plan.days.flatMap((d) => d.stops).filter((s) => !(s.place.id in cache));
+    if (!need.length) return cache;
+    const res = await Promise.allSettled(need.map((s) => PartnerService.getNearbyStops(
+      Number(s.place.lat), Number(s.place.lng), { radius: 800, limit: 1 },
+    )));
+    const next = { ...cache };
+    need.forEach((s, i) => {
+      next[s.place.id] = res[i];
+    });
+    return next;
+  };
+
+  const view = (base, plan, halteCache) => {
+    const stops = plan.days.flatMap((d) => d.stops);
+    const extra = {};
+    stops.forEach((s) => {
+      const lat = Number(s.place.lat);
+      const lng = Number(s.place.lng);
+      const spot = base.spots
+        .map((sp) => ({ ...sp, distanceM: Math.round(haversineM(lat, lng, sp.lat, sp.lng)) }))
+        .filter((sp) => sp.distanceM <= LEARNING_RADIUS_M)
+        .sort((a, b) => a.distanceM - b.distanceM)[0];
+      const r = halteCache[s.place.id];
+      const halte = r && r.status === 'fulfilled' ? r.value.items[0] : null;
+      // Tarif koridor dari TransitKu /corridors (sekali naik). Tidak ada bila koridor gagal dimuat.
+      const cor = halte && halte.corridor ? base.corridors[halte.corridor.id] : null;
+      const fare = cor && Number(cor.fare) > 0 ? Number(cor.fare) : null;
+      extra[s.place.id] = { spot: spot || null, halte: halte || null, fare };
+    });
+    const stopRes = stops.map((s) => halteCache[s.place.id]).filter(Boolean);
+    const transitOk = stopRes.filter((r) => r.status === 'fulfilled');
+    const transitSource = !stopRes.length ? 'live'
+      : transitOk.length < stopRes.length ? 'error'
+        : transitOk.some((r) => r.value.source === 'mock') ? 'mock'
+          : transitOk.some((r) => r.value.source === 'cache') ? 'cache' : 'live';
+    return {
+      status: 'ok', plan, start: base.start, note: base.note, extra, cached: base.cached,
+      travelSource: base.travelSource, ramah: base.ramah, lokaSource: base.lokaSource, transitSource,
+      base, halteCache,
+    };
+  };
+
   // excl: daftar id tempat yang dikecualikan (bawaan: pilihan saat ini).
   const susun = async (excl = excluded) => {
     setState({ status: 'loading' });
@@ -114,13 +169,13 @@ export default function PlanScreen({ navigation }) {
       setState({ status: 'error', message: e.message });
       return;
     }
-    // Penyaringan kandidat sebelum algoritma: tempat yang dihapus pengguna dan kebutuhan rombongan.
-    const places = (res.items || []).filter((p) => !excl.includes(p.id)
-      && (!ramahAnak || p.ramah_anak === true) && (!ramahLansia || p.ramah_lansia === true));
+    // Kandidat disaring kebutuhan rombongan. Tempat yang dihapus pengguna tetap ada di `pool`
+    // (dan di matriks OSRM) supaya bisa dikembalikan tanpa memuat ulang; ia dibuang di planFor().
+    const pool = (res.items || []).filter((p) => (!ramahAnak || p.ramah_anak === true) && (!ramahLansia || p.ramah_lansia === true));
     const { start, note } = await resolveStart(startMode);
 
     // Waktu tempuh dari OSRM (satu permintaan matriks untuk titik awal + semua kandidat).
-    const points = [start, ...places.map((p) => ({ id: p.id, lat: Number(p.lat), lng: Number(p.lng) }))];
+    const points = [start, ...pool.map((p) => ({ id: p.id, lat: Number(p.lat), lng: Number(p.lng) }))];
     const matrix = await PartnerService.getTravelMatrix(points);
     const idx = {};
     points.forEach((p, i) => {
@@ -132,51 +187,44 @@ export default function PlanScreen({ navigation }) {
       return Number.isFinite(v) ? v : estimateTravelMin(a, b);
     };
 
-    const plan = buildItinerary(places, { days, budget, minat, start, travelMin });
-    const stops = plan.days.flatMap((d) => d.stops);
+    // Pilihan formulir dibekukan saat disusun, jadi hapus tempat memakai pilihan yang sama dengan rencana yang tampil.
+    const base = {
+      pool, start, note, travelMin, opts: { days, budget, minat },
+      cached: !!res._cached, travelSource: matrix.source,
+      ramah: { ramahAnak, ramahLansia }, // pilihan saat rencana ini disusun
+    };
+    const plan = planFor(base, excl);
 
     // Data mitra untuk setiap pemberhentian. Bila mitra gagal, rencana tetap tampil.
-    const [spotsRes, ...stopRes] = await Promise.allSettled([
-      PartnerService.getLearningSpots(),
-      ...stops.map((s) => PartnerService.getNearbyStops(Number(s.place.lat), Number(s.place.lng), { radius: 800, limit: 1 })),
+    const [spotsRes, halteCache, corridors] = await Promise.all([
+      PartnerService.getLearningSpots().then((v) => ({ status: 'fulfilled', value: v }), () => ({ status: 'rejected' })),
+      halteFor(plan, {}),
+      PartnerService.getCorridors().then((c) => c.byId || {}, () => ({})),
     ]);
-    const spots = spotsRes.status === 'fulfilled' ? spotsRes.value.items : [];
-    const extra = {};
-    stops.forEach((s, i) => {
-      const lat = Number(s.place.lat);
-      const lng = Number(s.place.lng);
-      const spot = spots
-        .map((sp) => ({ ...sp, distanceM: Math.round(haversineM(lat, lng, sp.lat, sp.lng)) }))
-        .filter((sp) => sp.distanceM <= LEARNING_RADIUS_M)
-        .sort((a, b) => a.distanceM - b.distanceM)[0];
-      const r = stopRes[i];
-      const halte = r && r.status === 'fulfilled' ? r.value.items[0] : null;
-      extra[s.place.id] = { spot: spot || null, halte: halte || null };
-    });
-    const transitOk = stopRes.filter((r) => r.status === 'fulfilled');
-    const transitSource = !stopRes.length ? 'live'
-      : transitOk.length < stopRes.length ? 'error'
-        : transitOk.some((r) => r.value.source === 'mock') ? 'mock'
-          : transitOk.some((r) => r.value.source === 'cache') ? 'cache' : 'live';
-
-    setState({
-      status: 'ok', plan, start, note, extra, cached: !!res._cached, travelSource: matrix.source,
-      ramah: { ramahAnak, ramahLansia }, // pilihan saat rencana ini disusun
-      lokaSource: spotsRes.status === 'fulfilled' ? spotsRes.value.source : 'error',
-      transitSource,
-    });
+    base.corridors = corridors;
+    base.spots = spotsRes.status === 'fulfilled' ? spotsRes.value.items : [];
+    base.lokaSource = spotsRes.status === 'fulfilled' ? spotsRes.value.source : 'error';
+    setState(view(base, plan, halteCache));
   };
 
-  const removeStop = (id) => {
-    const next = excluded.includes(id) ? excluded : [...excluded, id];
+  // Hapus/kembalikan tempat: susun ulang di HP dari data yang sudah ada. Rencana baru langsung tampil;
+  // halte untuk tempat yang baru masuk rencana menyusul di belakang.
+  const rebuild = async (next) => {
     setExcluded(next);
-    susun(next);
+    if (state.status !== 'ok' || !state.base) {
+      susun(next);
+      return;
+    }
+    const { base, halteCache } = state;
+    const plan = planFor(base, next);
+    setState(view(base, plan, halteCache));
+    const filled = await halteFor(plan, halteCache);
+    if (filled !== halteCache) setState((cur) => (cur.plan === plan ? view(base, plan, filled) : cur));
   };
 
-  const resetExcluded = () => {
-    setExcluded([]);
-    susun([]);
-  };
+  const removeStop = (id) => rebuild(excluded.includes(id) ? excluded : [...excluded, id]);
+
+  const resetExcluded = () => rebuild([]);
 
   const share = async () => {
     if (state.status !== 'ok') return;
@@ -192,7 +240,7 @@ export default function PlanScreen({ navigation }) {
     if (state.status !== 'ok') return;
     const data = compactPlan({
       plan: state.plan, start: state.start,
-      params: { days, budget, minat, startMode, orang, catatan, excluded, ...state.ramah },
+      params: { ...(state.base ? state.base.opts : { days, budget, minat }), startMode, orang, catatan, excluded, ...state.ramah },
     });
     try {
       await savePlan(data);
@@ -380,6 +428,7 @@ export default function PlanScreen({ navigation }) {
                               <T variant="small" color="ink2" style={{ flex: 1 }}>
                                 Halte MJT terdekat: {ex.halte.name}{ex.halte.corridor ? ` (${ex.halte.corridor.code})` : ''}
                                 {ex.halte.distance_m != null ? `, ${formatJarak(ex.halte.distance_m)}` : ''}
+                                {ex.fare ? ` · ${formatRupiah(ex.fare)} sekali naik` : ''}
                               </T>
                             </View>
                           ) : null}

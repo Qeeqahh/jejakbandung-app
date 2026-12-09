@@ -119,22 +119,48 @@ describe('PlanScreen', () => {
     jest.spyOn(PartnerService, 'getTravelMatrix').mockResolvedValue({ source: 'osrm', minutes: [[0, 10, 12], [10, 0, 8], [12, 8, 0]] });
     jest.spyOn(PartnerService, 'getLearningSpots').mockResolvedValue({ source: 'live', items: [] });
     jest.spyOn(PartnerService, 'getNearbyStops').mockResolvedValue({ source: 'live', items: [] });
+    jest.spyOn(PartnerService, 'getCorridors').mockResolvedValue({ source: 'live', byId: {} });
     return { getPlaces };
   };
 
-  test('hapus tempat: rencana disusun ulang tanpa tempat itu dan bisa dikembalikan', async () => {
+  test('hapus tempat: rencana disusun ulang di HP tanpa memuat ulang, dan bisa dikembalikan', async () => {
     const { getPlaces } = mockServices();
     const { getByTestId, findByTestId, queryByTestId } = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
     await fireEvent.press(getByTestId('btn-susun'));
     expect(await findByTestId('stop-kaa')).toBeTruthy();
     await fireEvent.press(getByTestId('remove-kaa'));
-    await waitFor(() => expect(getPlaces).toHaveBeenCalledTimes(2));
+    expect(queryByTestId('loading-view')).toBeNull(); // tidak ada spinner
     expect(await findByTestId('stop-braga')).toBeTruthy();
+    expect(getPlaces).toHaveBeenCalledTimes(1); // katalog tidak diambil ulang
+    expect(PartnerService.getTravelMatrix).toHaveBeenCalledTimes(1); // OSRM tidak diminta ulang
     expect(queryByTestId('stop-kaa')).toBeNull();
     expect(getByTestId('excluded-info')).toBeTruthy();
     await fireEvent.press(getByTestId('btn-reset-excluded'));
     expect(await findByTestId('stop-kaa')).toBeTruthy();
     expect(queryByTestId('excluded-info')).toBeNull();
+    expect(getPlaces).toHaveBeenCalledTimes(1);
+  });
+
+  test('halte di rencana menampilkan tarif koridor TransitKu', async () => {
+    mockServices();
+    const FD1 = { id: 'fd1', code: 'FD-1' };
+    PartnerService.getNearbyStops.mockResolvedValue({ source: 'live', items: [{ name: 'Halte Uji', corridor: FD1, distance_m: 300 }] });
+    PartnerService.getCorridors.mockResolvedValue({ source: 'live', byId: { fd1: { ...FD1, fare: 4900 } } });
+    const r = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(r.getByTestId('btn-susun'));
+    expect(await r.findByTestId('stop-kaa')).toBeTruthy();
+    expect(r.getAllByText(/Halte MJT terdekat: Halte Uji \(FD-1\).*Rp\s?4\.900 sekali naik/).length).toBeGreaterThan(0);
+  });
+
+  test('koridor TransitKu gagal: halte tetap tampil tanpa tarif', async () => {
+    mockServices();
+    PartnerService.getNearbyStops.mockResolvedValue({ source: 'live', items: [{ name: 'Halte Uji', corridor: { id: 'fd1', code: 'FD-1' }, distance_m: 300 }] });
+    PartnerService.getCorridors.mockRejectedValue(new Error('gagal'));
+    const r = await render(<PlanScreen navigation={{ navigate: jest.fn() }} />);
+    await fireEvent.press(r.getByTestId('btn-susun'));
+    expect(await r.findByTestId('stop-kaa')).toBeTruthy();
+    expect(r.getAllByText(/Halte MJT terdekat: Halte Uji/).length).toBeGreaterThan(0);
+    expect(r.queryByText(/sekali naik/)).toBeNull();
   });
 
   test('garis jejak: tiap tempat punya ruas tempuh, kop hari meringkas, alasan tidak mengulang waktu tempuh', async () => {
